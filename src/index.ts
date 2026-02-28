@@ -130,6 +130,13 @@ const getOptionalInput = (name: string) => core.getInput(name) || undefined;
           JSON.stringify(result.publishedPackages)
         );
       }
+
+      if ("publishFailed" in result && result.publishFailed) {
+        core.setFailed(
+          `Publish partially failed (exit code ${result.exitCode}). ` +
+            `${result.publishedPackages.length} package(s) were published and released successfully.`
+        );
+      }
       return;
     }
     case hasChangesets && !hasNonEmptyChangesets:

@@ -76,6 +76,12 @@ type PublishResult =
     }
   | {
       published: false;
+    }
+  | {
+      published: true;
+      publishedPackages: PublishedPackage[];
+      publishFailed: true;
+      exitCode: number;
     };
 
 export async function runPublish({
@@ -91,7 +97,11 @@ export async function runPublish({
   let changesetPublishOutput = await getExecOutput(
     publishCommand,
     publishArgs,
-    { cwd, env: { ...process.env, GITHUB_TOKEN: githubToken } }
+    {
+      cwd,
+      env: { ...process.env, GITHUB_TOKEN: githubToken },
+      ignoreReturnCode: true,
+    }
   );
 
   let { packages, tool } = await getPackages(cwd);
@@ -149,6 +159,42 @@ export async function runPublish({
         break;
       }
     }
+  }
+
+  if (changesetPublishOutput.exitCode !== 0) {
+    if (releasedPackages.length) {
+      core.warning(
+        `Publish command exited with code ${changesetPublishOutput.exitCode}, ` +
+          `but some packages were published successfully. ` +
+          `Successfully published: ${releasedPackages
+            .map(
+              (pkg) => `${pkg.packageJson.name}@${pkg.packageJson.version}`
+            )
+            .join(", ")}`
+      );
+    }
+    if (changesetPublishOutput.stderr) {
+      core.error(
+        `Publish command stderr:\n${changesetPublishOutput.stderr}`
+      );
+    }
+
+    if (releasedPackages.length) {
+      return {
+        published: true,
+        publishedPackages: releasedPackages.map((pkg) => ({
+          name: pkg.packageJson.name,
+          version: pkg.packageJson.version,
+        })),
+        publishFailed: true,
+        exitCode: changesetPublishOutput.exitCode,
+      };
+    }
+
+    throw new Error(
+      `Publish command exited with code ${changesetPublishOutput.exitCode}. ` +
+        `No packages were published successfully.`
+    );
   }
 
   if (releasedPackages.length) {
